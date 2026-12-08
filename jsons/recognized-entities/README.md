@@ -82,6 +82,7 @@ On top of that:
 
 - Every recognized action of the validated credential must declare the same JavaScript validator again. A licensee or delegate therefore cannot recognize others without the GS1 checks.
 - If an unqualified key or a licence has `extendsCredential`, it must name the recognizing credential.
+- Every credential carries exactly one GS1 hierarchy type, and only licences and key delegations may recognize issuers. A key or data credential that is also a `RecognizedEntityCredential` is rejected, and so is a credential that passes as one type (e.g. a delegation) but would recognize as another (e.g. a GCP licence).
 
 **Why one action:** a verifier runs all recognized actions of a recognizer on an intermediate credential. If the GCP licence declared separate actions with the key and product data JSON Schemas, the key schema would reject the key delegation credential in a delegation chain. So the validator covers every credential type a recognizer may meet. Structure is still checked through each credential's own `credentialSchema`.
 

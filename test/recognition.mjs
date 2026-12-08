@@ -1,7 +1,7 @@
 // Recognition validation per W3C Recognized Entities v1.0 ("Recognition
 // Validation" and "Credential Validation"), for testing the samples offline.
-// Proofs are not checked: the samples are unsigned JSON. Published URLs
-// resolve to files in this repository.
+// Proofs are not checked here (test-recognition.mjs verifies the signed JWTs
+// separately). Published URLs resolve to files in this repository.
 import Ajv from 'ajv/dist/2020.js';
 import addFormats from 'ajv-formats';
 import crypto from 'node:crypto';
@@ -20,7 +20,8 @@ export function localPath(url) {
     return undefined;
   }
   const file = path.join(REPO_ROOT, url.slice(SITE.length));
-  return fs.existsSync(file) ? file : undefined;
+  const inRepo = file.startsWith(REPO_ROOT + path.sep);
+  return inRepo && fs.existsSync(file) ? file : undefined;
 }
 
 // Multibase (base64url, 'u') multihash (sha2-256) of a file's bytes.

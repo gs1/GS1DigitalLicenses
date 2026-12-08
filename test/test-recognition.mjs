@@ -394,6 +394,44 @@ test('validator throws UNRECOGNIZED_OPTION_ERROR on unknown options', () => {
     {type: 'https://www.w3.org/TR/vc-data-model#UNRECOGNIZED_OPTION_ERROR'});
 });
 
+// Subject ids that are no valid GS1 key within the GCP licence.
+for(const id of [
+  'https://example.com/constructor/081015955',
+  'https://example.com/__proto__/081015955',
+  'https://id.gs1.org/01/0081015955000099',
+  'https://id.gs1.org/01/00810159550000/10',
+  'https://id.gs1.org/414/0810159550000/01/09506000134352'
+]) {
+  test(`validator rejects key ${id}`, () => {
+    const key = structuredClone(KEY);
+    key.credentialSubject.id = id;
+    assert.equal(validate(key, {chain: [GCP, PREFIX]}).valid, false);
+  });
+}
+
+// Only licences and delegations recognize issuers, and every credential has
+// one GS1 type, so it cannot pass as one type and recognize as another.
+const withTypes = (credential, ...types) => ({...structuredClone(credential),
+  type: ['VerifiableCredential', ...types]});
+const KEY_LIST = withTypes(KEY, 'KeyCredential', 'RecognizedEntityCredential');
+for(const [name, credential, chain, error] of [
+  ['delegation that is also a GCP licence',
+    withTypes(DELEGATION, 'RecognizedEntityCredential', 'DelegationCredential',
+      'GS1CompanyPrefixLicenseCredential'),
+    [GCP, PREFIX], /CREDENTIAL_TYPE_NOT_ALLOWED/],
+  ['key credential that recognizes entities', KEY_LIST, [GCP, PREFIX],
+    /CREDENTIAL_TYPE_NOT_ALLOWED/],
+  ['issuer recognized by a key credential',
+    {...DATA, issuer: {id: KEY.credentialSubject.id}},
+    [KEY_LIST, GCP, PREFIX], /RECOGNIZER_NOT_ALLOWED/]
+]) {
+  test(`validator rejects ${name}`, () => {
+    const result = validate(credential, {chain});
+    assert.equal(result.valid, false);
+    assert.match(JSON.stringify(result.errors), error);
+  });
+}
+
 test('validator makes no statement outside the GS1 hierarchy', () => {
   const recognizer = {
     id: 'urn:example:list',

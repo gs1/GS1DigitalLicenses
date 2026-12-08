@@ -25,7 +25,7 @@ function privateKeyFor(did) {
   return JSON.parse(fs.readFileSync(path.join(dir, file)));
 }
 
-export function signCompactJws(payload, privateJwk, kid) {
+function signCompactJws(payload, privateJwk, kid) {
   const b64 = value => Buffer.from(value).toString('base64url');
   const input = `${b64(JSON.stringify({kid, alg: 'ES256'}))}.${b64(payload)}`;
   const signature = crypto.sign('sha256', Buffer.from(input), {

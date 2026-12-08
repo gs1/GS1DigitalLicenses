@@ -29,24 +29,26 @@ const KNOWN_OPTIONS = new Set(['chain', 'action', 'evaluationDateTime']);
 // GS1 primary keys by Application Identifier (AI) in a GS1 Digital Link URI:
 // `type` as in identificationKeyType; `skip` leading digits precede the GS1
 // (Company) Prefix (indicator, extension or filler digit); the first `check`
-// digits are numeric and end with a GS1 check digit (0 = no check digit).
-const GS1_KEYS = {
-  '00': {type: 'SSCC', skip: 1, check: 18},
-  '01': {type: 'GTIN', skip: 1, check: 14},
+// digits are numeric and end with a GS1 check digit (0 = no check digit);
+// `fixed` keys consist of exactly these digits. No prototype, so URI segments
+// such as "constructor" or "__proto__" find nothing.
+const GS1_KEYS = Object.assign(Object.create(null), {
+  '00': {type: 'SSCC', skip: 1, check: 18, fixed: true},
+  '01': {type: 'GTIN', skip: 1, check: 14, fixed: true},
   '253': {type: 'GDTI', skip: 0, check: 13},
   '255': {type: 'GCN', skip: 0, check: 13},
   '401': {type: 'GINC', skip: 0, check: 0},
-  '402': {type: 'GSIN', skip: 0, check: 17},
-  '414': {type: 'GLN', skip: 0, check: 13},
-  '417': {type: 'GLN', skip: 0, check: 13}, // party GLN
+  '402': {type: 'GSIN', skip: 0, check: 17, fixed: true},
+  '414': {type: 'GLN', skip: 0, check: 13, fixed: true},
+  '417': {type: 'GLN', skip: 0, check: 13, fixed: true}, // party GLN
   '8003': {type: 'GRAI', skip: 1, check: 14},
   '8004': {type: 'GIAI', skip: 0, check: 0},
   '8006': {type: 'ITIP', skip: 1, check: 14},
   '8010': {type: 'CPID', skip: 0, check: 0},
   '8013': {type: 'GMN', skip: 0, check: 0},
-  '8017': {type: 'GSRN', skip: 0, check: 18}, // provider
-  '8018': {type: 'GSRN', skip: 0, check: 18} // recipient
-};
+  '8017': {type: 'GSRN', skip: 0, check: 18, fixed: true}, // provider
+  '8018': {type: 'GSRN', skip: 0, check: 18, fixed: true} // recipient
+});
 
 // Recognizer type -> credential types its recognized entity may issue, each
 // with the rule relating the issued credential to the recognized entity
@@ -76,6 +78,10 @@ const HIERARCHY = {
     ProductDataCredential: {check: checkKeyDelegated}
   }
 };
+// Every type of the hierarchy. A credential carries at most one, so it is
+// checked under the same type at which it later recognizes others.
+const GS1_TYPES = new Set(Object.keys(HIERARCHY).concat(
+  ...Object.values(HIERARCHY).map(Object.keys)));
 
 export default function validate(credential, options) {
   for(const name of Object.keys(options)) {
@@ -106,17 +112,27 @@ export default function validate(credential, options) {
 }
 
 function checkHierarchy(recognizer, entity, credential, fail) {
-  const parentType = asArray(recognizer.type).find(type => HIERARCHY[type]);
+  const parentTypes = gs1Types(recognizer);
   // a recognizer outside the GS1 hierarchy: no statement
-  if(!parentType) {
+  if(parentTypes.length === 0) {
     return;
   }
-  const allowed = HIERARCHY[parentType];
-  const childType = asArray(credential.type).find(type => allowed[type]);
-  if(!childType) {
+  // keys and data credentials recognize no one
+  const allowed = parentTypes.length === 1 && HIERARCHY[parentTypes[0]];
+  if(!allowed) {
+    fail('RECOGNIZER_NOT_ALLOWED', 'Recognizer type not allowed',
+      `A ${parentTypes.join(' + ')} may not recognize issuers.`);
+    return;
+  }
+  const childTypes = gs1Types(credential);
+  const childType = childTypes.length === 1 && allowed[childTypes[0]] ?
+    childTypes[0] : undefined;
+  if(!childType || (!HIERARCHY[childType] &&
+     asArray(credential.type).includes('RecognizedEntityCredential'))) {
     fail('CREDENTIAL_TYPE_NOT_ALLOWED', 'Credential type not allowed',
-      `Under a ${parentType} only ${Object.keys(allowed).join(', ')} ` +
-      'may be issued.');
+      `Under a ${parentTypes[0]} only one of ` +
+      `${Object.keys(allowed).join(', ')} may be issued, and only licences ` +
+      'and delegations may recognize entities.');
     return;
   }
   const {check, sameLegacyParent} = allowed[childType];
@@ -240,6 +256,7 @@ function delegationOf(checkKeyRule) {
 function checkKeyDelegated(entity, subject, fail) {
   const delegated = asArray(entity.gs1DigitalLink);
   const id = String(subject.id);
+  digitalLinkKey(id, fail);
   if(!delegated.some(link => typeof link === 'string' &&
       (id === link || id.startsWith(link + '/')))) {
     fail('KEY_NOT_DELEGATED', 'GS1 key not delegated',
@@ -260,11 +277,11 @@ function digitalLinkKey(link, fail) {
 }
 
 function checkKey({ai, value}, fail) {
-  const {check} = GS1_KEYS[ai];
-  if(check && (value.length < check ||
-     !hasValidCheckDigit(value.slice(0, check)))) {
+  const {check, fixed} = GS1_KEYS[ai];
+  const length = fixed ? value.length === check : value.length >= check;
+  if(check && !(length && hasValidCheckDigit(value.slice(0, check)))) {
     fail('INVALID_CHECK_DIGIT', 'Invalid GS1 key',
-      `GS1 key ${value} (AI ${ai}) has an invalid check digit.`);
+      `GS1 key ${value} (AI ${ai}) has an invalid length or check digit.`);
     return false;
   }
   return true;
@@ -301,6 +318,7 @@ function checkValidatorPropagation(entity, credential, fail) {
 
 // Returns the first GS1 primary key {ai, value, qualified} in a GS1 Digital
 // Link URI; `qualified` if key qualifiers (batch, serial, ...) follow it.
+// Qualifiers come in AI/value pairs and name no further primary key.
 // Plain ECMAScript only (no URL global), so it runs in minimal sandboxes.
 function parseDigitalLink(uri) {
   const path = /^https?:\/\/[^/?#]+([^?#]*)/.exec(uri)?.[1];
@@ -310,10 +328,15 @@ function parseDigitalLink(uri) {
   const segments = path.split('/').filter(Boolean);
   const index = segments.findIndex((segment, i) =>
     GS1_KEYS[segment] && i + 1 < segments.length);
-  return index === -1 ? undefined : {
+  const qualifiers = segments.slice(index + 2);
+  if(index === -1 || qualifiers.length % 2 !== 0 ||
+     qualifiers.some((segment, i) => i % 2 === 0 && GS1_KEYS[segment])) {
+    return undefined;
+  }
+  return {
     ai: segments[index],
     value: decodeURIComponent(segments[index + 1]),
-    qualified: index + 2 < segments.length
+    qualified: qualifiers.length > 0
   };
 }
 
@@ -332,6 +355,10 @@ function hasValidCheckDigit(digits) {
 
 function isDigits(value) {
   return typeof value === 'string' && /^\d+$/.test(value);
+}
+
+function gs1Types(credential) {
+  return asArray(credential.type).filter(type => GS1_TYPES.has(type));
 }
 
 function getId(value) {
