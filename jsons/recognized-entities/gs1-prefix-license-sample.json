@@ -36,7 +36,7 @@
         "id": "https://gs1.github.io/GS1DigitalLicenses/validators/gs1-recognition-validator.mjs",
         "type": "CredentialValidator",
         "mediaType": "text/javascript",
-        "digestMultibase": "uEiCXQRzPwnBwMN1sE3B2w6CqWDZx3UDCFKi1ee8zQiOy8Q"
+        "digestMultibase": "uEiACVxk38o4rD8kat7u1oJlFbHo0vOY4oFXUjMXDp9wJ_w"
       }
     }
   },

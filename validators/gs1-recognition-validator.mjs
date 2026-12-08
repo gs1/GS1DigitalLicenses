@@ -26,43 +26,52 @@
 const ERROR_BASE = 'https://id.gs1.org/validators#';
 const KNOWN_OPTIONS = new Set(['chain', 'action', 'evaluationDateTime']);
 
-// GS1 primary keys in a GS1 Digital Link URI: `skip` leading digits precede
-// the GS1 Company Prefix (indicator, extension or filler digit); the first
-// `check` digits are numeric and end with a GS1 check digit (0 = no check).
+// GS1 primary keys by Application Identifier (AI) in a GS1 Digital Link URI:
+// `type` as in identificationKeyType; `skip` leading digits precede the GS1
+// (Company) Prefix (indicator, extension or filler digit); the first `check`
+// digits are numeric and end with a GS1 check digit (0 = no check digit).
 const GS1_KEYS = {
-  '00': {skip: 1, check: 18}, // SSCC
-  '01': {skip: 1, check: 14}, // GTIN
-  '253': {skip: 0, check: 13}, // GDTI
-  '255': {skip: 0, check: 13}, // GCN
-  '401': {skip: 0, check: 0}, // GINC
-  '402': {skip: 0, check: 17}, // GSIN
-  '414': {skip: 0, check: 13}, // GLN
-  '417': {skip: 0, check: 13}, // party GLN
-  '8003': {skip: 1, check: 14}, // GRAI
-  '8004': {skip: 0, check: 0}, // GIAI
-  '8006': {skip: 1, check: 14}, // ITIP
-  '8010': {skip: 0, check: 0}, // CPID
-  '8013': {skip: 0, check: 0}, // GMN
-  '8017': {skip: 0, check: 18}, // GSRN provider
-  '8018': {skip: 0, check: 18} // GSRN recipient
+  '00': {type: 'SSCC', skip: 1, check: 18},
+  '01': {type: 'GTIN', skip: 1, check: 14},
+  '253': {type: 'GDTI', skip: 0, check: 13},
+  '255': {type: 'GCN', skip: 0, check: 13},
+  '401': {type: 'GINC', skip: 0, check: 0},
+  '402': {type: 'GSIN', skip: 0, check: 17},
+  '414': {type: 'GLN', skip: 0, check: 13},
+  '417': {type: 'GLN', skip: 0, check: 13}, // party GLN
+  '8003': {type: 'GRAI', skip: 1, check: 14},
+  '8004': {type: 'GIAI', skip: 0, check: 0},
+  '8006': {type: 'ITIP', skip: 1, check: 14},
+  '8010': {type: 'CPID', skip: 0, check: 0},
+  '8013': {type: 'GMN', skip: 0, check: 0},
+  '8017': {type: 'GSRN', skip: 0, check: 18}, // provider
+  '8018': {type: 'GSRN', skip: 0, check: 18} // recipient
 };
 
 // Recognizer type -> credential types its recognized entity may issue, each
-// with the rule relating the issued credential to the recognized entity.
+// with the rule relating the issued credential to the recognized entity
+// (GS1 Digital Licenses: licensing, validating_keys).
 // `sameLegacyParent`: an unqualified key or licence names the recognizer in
 // `extendsCredential` (qualified keys name their parent key credential).
+const ISSUES_KEYS = check => ({
+  KeyCredential: {check, sameLegacyParent: true},
+  ProductDataCredential: {check},
+  GS1KeyDelegationCredential: {check: delegationOf(check)}
+});
 const HIERARCHY = {
-  // A prefix licence authorizes licences, not keys (GS1 Digital Licenses,
-  // "GS1 License Credentials in a Nutshell").
+  // a prefix licence authorizes licences, not keys
   GS1PrefixLicenseCredential: {
     GS1CompanyPrefixLicenseCredential:
-      {check: checkLicenseWithinLicense, sameLegacyParent: true}
+      {check: checkLicenseWithinLicense, sameLegacyParent: true},
+    GS1IdentificationKeyLicenseCredential:
+      {check: checkKeyLicenseWithinPrefix, sameLegacyParent: true}
   },
-  GS1CompanyPrefixLicenseCredential: {
-    KeyCredential: {check: checkKeyWithinLicense, sameLegacyParent: true},
-    ProductDataCredential: {check: checkKeyWithinLicense},
-    GS1KeyDelegationCredential: {check: checkDelegationWithinLicense}
+  GS18PrefixLicenseCredential: {
+    GS1IdentificationKeyLicenseCredential:
+      {check: checkGtin8LicenseWithinPrefix, sameLegacyParent: true}
   },
+  GS1CompanyPrefixLicenseCredential: ISSUES_KEYS(checkKeyWithinLicense),
+  GS1IdentificationKeyLicenseCredential: ISSUES_KEYS(checkLicensedKey),
   GS1KeyDelegationCredential: {
     ProductDataCredential: {check: checkKeyDelegated}
   }
@@ -146,49 +155,125 @@ function checkLicenseWithinLicense(entity, subject, fail) {
   }
 }
 
-// licence -> key or data credential about a GS1 key (credentialSubject.id)
-function checkKeyWithinLicense(entity, subject, fail) {
-  checkLinkWithinLicense(entity.licenseValue, subject.id, fail);
+// prefix licence -> ID key licence: the licensed key lies within the prefix
+function checkKeyLicenseWithinPrefix(entity, subject, fail) {
+  const key = licensedKey(subject, fail);
+  if(key) {
+    checkKeyWithin(key, entity.licenseValue, GS1_KEYS[key.ai].skip, fail);
+  }
 }
 
-// GCP licence -> delegation: every delegated key lies within the GCP
-function checkDelegationWithinLicense(entity, subject, fail) {
-  const links = asArray(subject.gs1DigitalLink);
-  if(links.length === 0) {
-    fail('MISSING_KEY_SCOPE', 'No delegated GS1 keys',
-      `Recognized entity ${subject.id} has no gs1DigitalLink.`);
+// GTIN-8 prefix licence -> ID key licence for a GTIN-8 (as GTIN-14:
+// six filler zeros, then the GTIN-8, which starts with the GTIN-8 prefix)
+function checkGtin8LicenseWithinPrefix(entity, subject, fail) {
+  const key = licensedKey(subject, fail);
+  if(key && (key.ai !== '01' || !key.value.startsWith('000000'))) {
+    fail('NOT_A_GTIN8', 'Licence is not for a GTIN-8',
+      `Licence ${subject.licenseValue} is not a GTIN-8 in GTIN-14 form.`);
+  } else if(key) {
+    checkKeyWithin(key, entity.licenseValue, 6, fail);
   }
-  for(const link of links) {
-    checkLinkWithinLicense(entity.licenseValue, link, fail);
+}
+
+// ID key licence subject -> its key {ai, value}, checked
+function licensedKey(subject, fail) {
+  const {licenseValue, alternativeLicenseValue: alt, identificationKeyType} =
+    subject;
+  const ai = Object.keys(GS1_KEYS)
+    .find(code => GS1_KEYS[code].type === identificationKeyType);
+  if(!ai || typeof licenseValue !== 'string') {
+    fail('MISSING_LICENSE', 'Missing licensed key',
+      'An ID key licence needs a licenseValue and a known ' +
+      `identificationKeyType (got ${identificationKeyType}).`);
+    return undefined;
   }
+  // compact form: the licensed key without (some of) its leading zeros
+  if(alt !== undefined && !(isDigits(alt) && licenseValue.endsWith(alt) &&
+     /^0+$/.test(licenseValue.slice(0, licenseValue.length - alt.length)))) {
+    fail('ALTERNATIVE_LICENSE_MISMATCH', 'Alternative licence value invalid',
+      `alternativeLicenseValue ${alt} is not ${licenseValue} without ` +
+      'leading zeros.');
+  }
+  const key = {ai, value: licenseValue};
+  return checkKey(key, fail) ? key : undefined;
+}
+
+// GCP licence -> key or data credential about a GS1 key (credentialSubject.id)
+function checkKeyWithinLicense(entity, subject, fail) {
+  const key = digitalLinkKey(subject.id, fail);
+  if(key) {
+    checkKeyWithin(key, entity.licenseValue, GS1_KEYS[key.ai].skip, fail);
+  }
+}
+
+// ID key licence -> key or data credential about the licensed key: same key
+// type, and the key begins with the licensed key (validating_keys)
+function checkLicensedKey(entity, subject, fail) {
+  const key = digitalLinkKey(subject.id, fail);
+  if(!key) {
+    return;
+  }
+  if(GS1_KEYS[key.ai].type !== entity.identificationKeyType) {
+    fail('KEY_TYPE_MISMATCH', 'GS1 key of another type',
+      `GS1 key ${key.value} (AI ${key.ai}) is not a ` +
+      `${entity.identificationKeyType}.`);
+  }
+  checkKeyWithin(key, entity.licenseValue, 0, fail);
+}
+
+// licence -> delegation: every delegated key satisfies the licence's rule
+function delegationOf(checkKeyRule) {
+  return (entity, subject, fail) => {
+    const links = asArray(subject.gs1DigitalLink);
+    if(links.length === 0) {
+      fail('MISSING_KEY_SCOPE', 'No delegated GS1 keys',
+        `Recognized entity ${subject.id} has no gs1DigitalLink.`);
+    }
+    for(const link of links) {
+      checkKeyRule(entity, {id: link}, fail);
+    }
+  };
 }
 
 // delegation -> data credential: about a delegated key, or a qualified key
 // below one (e.g. a batch of a delegated GTIN)
 function checkKeyDelegated(entity, subject, fail) {
   const delegated = asArray(entity.gs1DigitalLink);
+  const id = String(subject.id);
   if(!delegated.some(link => typeof link === 'string' &&
-      (subject.id === link || subject.id?.startsWith?.(link + '/')))) {
+      (id === link || id.startsWith(link + '/')))) {
     fail('KEY_NOT_DELEGATED', 'GS1 key not delegated',
-      `${subject.id} is not among the delegated GS1 keys ` +
-      `${delegated.join(', ')}.`);
+      `${id} is not among the delegated GS1 keys ${delegated.join(', ')}.`);
   }
 }
 
-function checkLinkWithinLicense(licenseValue, link, fail) {
+// GS1 Digital Link URI -> its primary key {ai, value}, checked
+function digitalLinkKey(link, fail) {
   const key = parseDigitalLink(link);
   if(!key) {
     fail('INVALID_DIGITAL_LINK', 'No GS1 key',
       `${link} is not a GS1 Digital Link URI.`);
-    return;
+    return undefined;
   }
-  const {skip, check} = GS1_KEYS[key.ai];
-  if(check && (key.value.length < check ||
-     !hasValidCheckDigit(key.value.slice(0, check)))) {
+  checkKey(key, fail);
+  return key;
+}
+
+function checkKey({ai, value}, fail) {
+  const {check} = GS1_KEYS[ai];
+  if(check && (value.length < check ||
+     !hasValidCheckDigit(value.slice(0, check)))) {
     fail('INVALID_CHECK_DIGIT', 'Invalid GS1 key',
-      `GS1 key ${key.value} (AI ${key.ai}) has an invalid check digit.`);
+      `GS1 key ${value} (AI ${ai}) has an invalid check digit.`);
+    return false;
   }
-  if(!isDigits(licenseValue) || !key.value.slice(skip).startsWith(licenseValue)) {
+  return true;
+}
+
+// the key, after `skip` leading digits, begins with the licence value
+function checkKeyWithin(key, licenseValue, skip, fail) {
+  if(!isDigits(licenseValue) ||
+     !key.value.slice(skip).startsWith(licenseValue)) {
     fail('PREFIX_MISMATCH', 'GS1 key outside licence',
       `GS1 key ${key.value} (AI ${key.ai}) is not within licence ` +
       `${licenseValue}.`);

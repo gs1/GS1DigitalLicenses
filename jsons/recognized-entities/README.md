@@ -18,8 +18,15 @@ GS1 Global Office (anchor)
      │   ├─ product-data-credential-sample      MC: data about GTIN 00810159550000
      │   └─ key-delegation-sample               MC → Delegated Data Provider: GTIN 00810159550000
      │       └─ product-data-credential-delegated-sample   provider: data about GTIN 00810159550000
-     └─ gcp-mo-sample                   GCP 081015956, MO → MO (self-held)
-         └─ gtin-key-credential-mo-sample   MO: GTIN 00810159560115 (rejected by RE, see below)
+     ├─ gcp-mo-sample                   GCP 081015956, MO → MO (self-held)
+     │   └─ gtin-key-credential-mo-sample   MO: GTIN 00810159560115 (rejected by RE, see below)
+     └─ id-key-license-sample           ID key licence GTIN 00810159550116, MO → MC
+         └─ gtin-key-credential-idkey-sample   MC: GTIN 00810159550116
+
+GS1 Global Office (anchor)
+ └─ gtin8-prefix-license-sample        GTIN-8 prefix 754, GO → MO
+     └─ gtin8-id-key-license-sample     ID key licence GTIN-8 75412340, MO → MC
+         └─ gtin8-key-credential-sample        MC: GTIN 00000075412340
 ```
 
 The tree shows the RE links (`issuer.recognizedIn`).
@@ -33,6 +40,8 @@ The tree shows the RE links (`issuer.recognizedIn`).
 | product data | GCP licence | `keyAuthorization`: GTIN key | passes |
 | self-held GCP (MO) | prefix licence | `extendsCredential`: prefix licence | passes |
 | MO's GTIN key | self-held GCP | `extendsCredential`: self-held GCP | passes (RE rejects it, see below) |
+| ID key licence (GTIN, GTIN-8) | prefix licence / GTIN-8 prefix licence | `extendsCredential`: same | not checked (`unknown`) |
+| key under an ID key licence | ID key licence | `extendsCredential`: ID key licence | fails, see below |
 | key delegation | GCP licence | none | not a legacy type |
 | delegated product data | key delegation | none | fails: no delegation in the legacy model |
 
@@ -47,6 +56,12 @@ A prefix licence authorizes GCPs and ID key licences, not keys (`licensing.html`
 
 Following the RE rule, the key's `recognizedIn` points to the credential whose subject is its issuer: the self-held GCP licence. That licence is issued by the MO as well, so the recognition chain lists GS1 Utopia twice. W3C RE rejects such a chain as a cycle, so `gtin-key-credential-mo-sample` passes the legacy chain only. The validator deliberately has no shortcut (prefix licence → key). Resolving this needs GS1 or the RE specification, for example cycle detection by credential id instead of issuer id, or a self-held licence issued by GS1 Global Office.
 
+## Known gap: ID key licences in `@eecc/vc-verifier-rules`
+
+GS1 Digital Licenses defines individual GS1 ID Key Licences (`licensing.html`) and keys that extend them (`validating_keys.html`). `@eecc/vc-verifier-rules` 2.10.0 has no chain rule for `GS1IdentificationKeyLicenseCredential`. It passes the licence without checks and rejects keys under it (`GS1-100`, `GS1-330`). The samples follow the specification. The tests record the library gap, so they will flag it once the library supports the route.
+
+The legacy samples `../id-key-license-sample.json` and `../gtin8-id-key-license-sample.json` have invalid check digits, and the GTIN-8 `07512345` does not start with its GTIN-8 prefix `754`. The samples here use corrected numbers (`00810159550116`, `75412340`).
+
 ## Credential validator
 
 Every recognizer (prefix licence, GCP licence, key delegation) declares one recognized action `issue` with one credential validator: [`validators/gs1-recognition-validator.mjs`](../../validators/gs1-recognition-validator.mjs), pinned by `digestMultibase`. It checks each credential against the credential that recognizes its issuer:
@@ -54,9 +69,14 @@ Every recognizer (prefix licence, GCP licence, key delegation) declares one reco
 | Recognizer | May issue | Rule |
 |---|---|---|
 | prefix licence | GCP licence | the GCP extends the prefix |
-| GCP licence | key, product data | the GS1 key lies within the GCP, with a valid check digit |
+| prefix licence | ID key licence | the licensed key lies within the prefix |
+| GTIN-8 prefix licence | ID key licence | the licensed GTIN-8 (GTIN-14 with six filler zeros) starts with the GTIN-8 prefix |
+| GCP licence | key, product data | the GS1 key lies within the GCP |
 | GCP licence | key delegation | every delegated key lies within the GCP |
+| ID key licence | key, product data, key delegation | the GS1 key is of the licensed type and begins with the licensed key |
 | key delegation | product data | the GS1 key is a delegated key, or a qualified key below one |
+
+All GS1 keys need a valid check digit. An `alternativeLicenseValue` is the licence value without its leading zero (prefix and GCP licences), or the licensed key without leading zeros (ID key licences).
 
 On top of that:
 

@@ -8,7 +8,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {test} from 'node:test';
 import {
-  discoverChain, loadCredentials, REPO_ROOT, validateRecognition
+  discoverChain, loadCredentials, REPO_ROOT, validateCredential,
+  validateRecognition
 } from './recognition.mjs';
 import validate from '../validators/gs1-recognition-validator.mjs';
 
@@ -35,6 +36,10 @@ const MO_GCP = sample('gcp-mo-sample');
 const MO_KEY = sample('gtin-key-credential-mo-sample');
 const DELEGATION = sample('key-delegation-sample');
 const DELEGATED_DATA = sample('product-data-credential-delegated-sample');
+const ID_KEY_LICENSE = sample('id-key-license-sample');
+const ID_KEY_KEY = sample('gtin-key-credential-idkey-sample');
+const GTIN8_LICENSE = sample('gtin8-id-key-license-sample');
+const GTIN8_KEY = sample('gtin8-key-credential-sample');
 const OUTSIDE_GCP = 'https://id.gs1.org/01/09506000134352';
 
 async function verifyRecognition(credential, byId = SAMPLES) {
@@ -73,7 +78,8 @@ const legacyErrors = result => result.resolvedCredential ?
 const label = credential => path.basename(credential.id, '.jwt');
 
 for(const credential of [GCP, KEY, DATA, BATCH_KEY, MO_GCP,
-  DELEGATION, DELEGATED_DATA]) {
+  DELEGATION, DELEGATED_DATA, ID_KEY_LICENSE, ID_KEY_KEY, GTIN8_LICENSE,
+  GTIN8_KEY]) {
   test(`${label(credential)}: recognition chain`, async () => {
     const result = await verifyRecognition(credential);
     assert.deepEqual(result.errors, []);
@@ -87,6 +93,30 @@ for(const credential of [PREFIX, GCP, KEY, DATA, BATCH_KEY, MO_GCP, MO_KEY]) {
     assert.deepEqual(legacyErrors(result), []);
     assert.ok(result.verified);
   });
+}
+
+// Every sample stays a valid legacy credential: it conforms to the GS1 JSON
+// Schema in its own credentialSchema (delegations have none).
+for(const credential of [...SAMPLES.values()].filter(c => c.credentialSchema)) {
+  test(`${label(credential)}: conforms to its credentialSchema`, async () => {
+    const result = await validateCredential(credential, {
+      type: 'CredentialValidator',
+      id: credential.credentialSchema.id,
+      mediaType: 'application/schema+json'
+    }, {});
+    assert.deepEqual(result.errors, []);
+  });
+}
+
+// Known gap in @eecc/vc-verifier-rules 2.10.0: no rules for the ID key licence
+// route that GS1 Digital Licenses defines (licensing, validating_keys).
+for(const credential of [ID_KEY_KEY, GTIN8_KEY]) {
+  test(`known gap: legacy rules library rejects ${label(credential)}`,
+    async () => {
+      const result = await verifyLegacy(credential);
+      assert.equal(result.verified, false);
+      assert.match(JSON.stringify(legacyErrors(result)), /GS1-330/);
+    });
 }
 
 // Known gap: a Member Organisation's key under a GCP licensed to itself. Its
@@ -228,6 +258,57 @@ const negativeCases = [{
   },
   error: /CREDENTIAL_TYPE_NOT_ALLOWED/,
   legacy: false
+}, {
+  name: 'key under an ID key licence for another GTIN',
+  target: ID_KEY_KEY,
+  change: byId => {
+    byId.get(ID_KEY_KEY.id).credentialSubject.id =
+      'https://id.gs1.org/01/00810159550024';
+  },
+  error: /PREFIX_MISMATCH/
+}, {
+  name: 'key under a GTIN licence that is not a GTIN',
+  target: ID_KEY_KEY,
+  change: byId => {
+    byId.get(ID_KEY_KEY.id).credentialSubject.id =
+      'https://id.gs1.org/414/0810159550000';
+  },
+  error: /KEY_TYPE_MISMATCH/
+}, {
+  name: 'ID key licence for a GTIN outside the GS1 Prefix',
+  target: ID_KEY_KEY,
+  change: byId => {
+    Object.assign(byId.get(ID_KEY_LICENSE.id).credentialSubject,
+      {licenseValue: '09506000134352', alternativeLicenseValue: '9506000134352'});
+    byId.get(ID_KEY_KEY.id).credentialSubject.id = OUTSIDE_GCP;
+  },
+  error: /PREFIX_MISMATCH/
+}, {
+  name: 'ID key licence with a wrong alternative licence value',
+  target: ID_KEY_KEY,
+  change: byId => {
+    byId.get(ID_KEY_LICENSE.id).credentialSubject.alternativeLicenseValue =
+      '810159550117';
+  },
+  error: /ALTERNATIVE_LICENSE_MISMATCH/
+}, {
+  name: 'GTIN-8 licence outside the GTIN-8 prefix',
+  target: GTIN8_KEY,
+  change: byId => {
+    Object.assign(byId.get(GTIN8_LICENSE.id).credentialSubject,
+      {licenseValue: '00000075512347', alternativeLicenseValue: '75512347'});
+    byId.get(GTIN8_KEY.id).credentialSubject.id =
+      'https://id.gs1.org/01/00000075512347';
+  },
+  error: /PREFIX_MISMATCH/
+}, {
+  name: 'GTIN-8 prefix licence used for a GS1 Company Prefix',
+  target: GTIN8_KEY,
+  change: byId => {
+    byId.get(GTIN8_LICENSE.id).type = ['VerifiableCredential',
+      'GS1CompanyPrefixLicenseCredential', 'RecognizedEntityCredential'];
+  },
+  error: /CREDENTIAL_TYPE_NOT_ALLOWED/
 }, {
   name: 'delegated data about a GTIN that was not delegated',
   target: DELEGATED_DATA,
