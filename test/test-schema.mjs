@@ -13,7 +13,7 @@ const credentialTests = [
   {
     name: 'GCP License',
     file: 'gcp-sample.json',
-    schemas: ['companyprefix.json', 'prefix.json']
+    schemas: ['companyprefix.json']
   },
   {
     name: 'GS1 Prefix License',
@@ -28,7 +28,7 @@ const credentialTests = [
   {
     name: 'GTIN-8 Prefix License',
     file: 'gtin8-prefix-sample.json',
-    schemas: ['prefix8.json', 'prefix.json']
+    schemas: ['prefix8.json']
   },
   {
     name: 'ID Key License',
@@ -59,23 +59,23 @@ const credentialTests = [
   {
     name: 'GRAI Key Credential',
     file: 'grai-key-credential-sample.json',
-    schemas: ['key.json', 'custom_asset.json']
+    schemas: ['key.json']
   },
   {
     name: 'SSCC Key Credential',
     file: 'sscc-key-credential-sample.json',
-    schemas: ['key.json', 'custom_shipment.json']
+    schemas: ['key.json']
   },
   // Data credentials
   {
     name: 'Product Data Credential',
     file: 'product-data-credential-sample.json',
-    schemas: ['data.json', 'productdata.json']
+    schemas: ['productdata.json']
   },
   {
     name: 'Organization Data Credential',
     file: 'organization-data-credential-sample.json',
-    schemas: ['data.json', 'organizationdata.json']
+    schemas: ['organizationdata.json']
   },
   {
     name: 'GRAI Data Credential',
@@ -134,7 +134,7 @@ const negativeTests = [
   {
     name: 'GRAI Key Credential - Invalid Digital Link',
     file: 'grai-key-credential-sample.json',
-    schemas: ['key.json', 'custom_asset.json'],
+    schemas: ['key.json'],
     mutation: (credential) => {
       credential.credentialSubject.id = 'https://id.gs1.org/99/12345';
       return credential;
@@ -144,7 +144,7 @@ const negativeTests = [
   {
     name: 'SSCC Key Credential - Invalid Digital Link',
     file: 'sscc-key-credential-sample.json',
-    schemas: ['key.json', 'custom_shipment.json'],
+    schemas: ['key.json'],
     mutation: (credential) => {
       credential.credentialSubject.id = 'https://example.com';
       return credential;

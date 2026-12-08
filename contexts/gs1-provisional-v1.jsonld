@@ -1,0 +1,12 @@
+{
+  "@context": {
+    "@protected": true,
+    "id": "@id",
+    "type": "@type",
+    "gs1DigitalLink": {"@id": "https://gs1.github.io/GS1DigitalLicenses/contexts/provisional#gs1DigitalLink", "@type": "@id"},
+    "extendsCredential": {"@id": "https://gs1.org/voc/extendsCredential", "@type": "@id"},
+    "TemplateRenderMethod": "https://w3id.org/vc/render-method#TemplateRenderMethod",
+    "renderSuite": "https://w3id.org/vc/render-method#renderSuite",
+    "template": {"@id": "https://w3id.org/vc/render-method#template", "@type": "@id"}
+  }
+}

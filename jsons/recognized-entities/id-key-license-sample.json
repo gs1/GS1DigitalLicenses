@@ -1,0 +1,74 @@
+{
+  "@context": [
+    "https://www.w3.org/ns/credentials/v2",
+    "https://www.w3.org/ns/credentials/recognized-entities/v1rc1",
+    "https://ref.gs1.org/gs1/vc/license-context",
+    "https://w3id.org/vc/render-method/v1",
+    "https://gs1.github.io/GS1DigitalLicenses/contexts/gs1-provisional-v1.jsonld"
+  ],
+  "id": "https://gs1.github.io/GS1DigitalLicenses/samples/recognized-entities/id-key-license-sample.jwt",
+  "type": [
+    "VerifiableCredential",
+    "GS1IdentificationKeyLicenseCredential",
+    "RecognizedEntityCredential"
+  ],
+  "issuer": {
+    "id": "did:web:gs1.github.io:GS1DigitalLicenses:dids:fake_mo_did",
+    "name": "GS1 Utopia",
+    "type": "RecognizedIssuer",
+    "recognizedIn": {
+      "id": "https://gs1.github.io/GS1DigitalLicenses/samples/recognized-entities/gs1-prefix-license-sample.jwt",
+      "type": "RecognizedEntityCredential"
+    }
+  },
+  "name": "GS1 ID Key License",
+  "description": "THIS GS1 DIGITAL LICENSE CREDENTIAL IS FOR TESTING PURPOSES ONLY. This is a Verifiable License Key Credential that indicates that a specific GS1 ID Key has been licensed to a party",
+  "validFrom": "2024-01-25T12:30:00.000Z",
+  "credentialSubject": {
+    "id": "did:web:gs1.github.io:GS1DigitalLicenses:dids:fake_mc_did",
+    "type": "RecognizedEntity",
+    "organization": {
+      "gs1:partyGLN": "0810159550000",
+      "gs1:organizationName": "Healthy Tots"
+    },
+    "extendsCredential": "https://gs1.github.io/GS1DigitalLicenses/samples/recognized-entities/gs1-prefix-license-sample.jwt",
+    "licenseValue": "00810159550116",
+    "alternativeLicenseValue": "810159550116",
+    "identificationKeyType": "GTIN",
+    "recognizedTo": {
+      "type": "RecognizedAction",
+      "name": "Issue GS1 key credentials and data for GTIN 00810159550116",
+      "action": "issue",
+      "recognizedBy": "did:web:gs1.github.io:GS1DigitalLicenses:dids:fake_mo_did",
+      "credentialValidator": {
+        "id": "https://gs1.github.io/GS1DigitalLicenses/validators/gs1-recognition-validator.mjs",
+        "type": "CredentialValidator",
+        "mediaType": "text/javascript",
+        "digestMultibase": "uEiC9GH0GPSaLBU5fK6_2TBHIg-P8oJgUBgraG_dANZ7p6g"
+      }
+    }
+  },
+  "credentialSchema": {
+    "id": "https://gs1.github.io/GS1DigitalLicenses/schemas/idkey.json",
+    "type": "JsonSchema"
+  },
+  "credentialStatus": {
+    "id": "https://gs1.github.io/GS1DigitalLicenses/status/mo_status_list.jwt#2122",
+    "type": "BitstringStatusListEntry",
+    "statusPurpose": "revocation",
+    "statusListIndex": "2122",
+    "statusListCredential": "https://gs1.github.io/GS1DigitalLicenses/status/mo_status_list.jwt"
+  },
+  "renderMethod": [
+    {
+      "type": "TemplateRenderMethod",
+      "renderSuite": "svg-mustache",
+      "name": "Web Display",
+      "template": {
+        "id": "https://gs1.github.io/GS1DigitalLicenses/templates/gs1-sample-license-template.svg",
+        "mediaType": "image/svg+xml",
+        "digestMultibase": "uEiDhrg5zDwVuruOLy5g_do5SyRIobZp5pCsBv4XjI5m0xA"
+      }
+    }
+  ]
+}

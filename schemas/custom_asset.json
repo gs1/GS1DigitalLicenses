@@ -1,5 +1,5 @@
 {
-  "$id": "GS1-Data-Schema",
+  "$id": "GS1-Asset-Data-Schema",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "version": "1.0.0",
   "title": "DataCredential",
