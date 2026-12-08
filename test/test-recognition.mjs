@@ -4,11 +4,12 @@
 //    production rules library @eecc/vc-verifier-rules.
 // Delegation exists only in the recognition chain.
 import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import {test} from 'node:test';
 import {
-  discoverChain, loadCredentials, REPO_ROOT, validateCredential,
+  discoverChain, loadCredentials, localPath, REPO_ROOT, validateCredential,
   validateRecognition
 } from './recognition.mjs';
 import validate from '../validators/gs1-recognition-validator.mjs';
@@ -105,6 +106,35 @@ for(const credential of [...SAMPLES.values()].filter(c => c.credentialSchema)) {
       mediaType: 'application/schema+json'
     }, {});
     assert.deepEqual(result.errors, []);
+  });
+}
+
+// Signed samples (written by tools/issue.mjs) sit at the credential id, carry
+// the JSON sample as payload, and verify with an assertionMethod key of the
+// issuer's did:web document (resolved to the copy in dids/).
+const didWebUrl = did =>
+  `https://${did.slice('did:web:'.length).replaceAll(':', '/')}/did.json`;
+const fromB64 = part => Buffer.from(part, 'base64url');
+
+for(const credential of SAMPLES.values()) {
+  test(`${label(credential)}: signed JWT matches and verifies`, () => {
+    const jwtFile = localPath(credential.id);
+    assert.ok(jwtFile, `missing ${credential.id}; run tools/issue.mjs`);
+    const [header, payload, signature] =
+      fs.readFileSync(jwtFile, 'utf8').trim().split('.');
+    assert.deepEqual(JSON.parse(fromB64(payload)), credential,
+      'JWT is stale; run tools/issue.mjs');
+    const {kid, alg} = JSON.parse(fromB64(header));
+    assert.equal(alg, 'ES256');
+    const didDocument = JSON.parse(
+      fs.readFileSync(localPath(didWebUrl(credential.issuer.id))));
+    assert.ok(didDocument.assertionMethod.includes(kid));
+    const {publicKeyJwk} = didDocument.verificationMethod
+      .find(method => method.id === kid);
+    assert.ok(crypto.verify('sha256', Buffer.from(`${header}.${payload}`), {
+      key: crypto.createPublicKey({key: publicKeyJwk, format: 'jwk'}),
+      dsaEncoding: 'ieee-p1363'
+    }, fromB64(signature)));
   });
 }
 
@@ -339,7 +369,7 @@ const negativeCases = [{
   target: DELEGATED_DATA,
   change: byId => {
     byId.get(DELEGATED_DATA.id).type =
-      ['VerifiableCredential', 'GS1KeyDelegationCredential'];
+      ['VerifiableCredential', 'DelegationCredential'];
   },
   error: /CREDENTIAL_TYPE_NOT_ALLOWED/
 }];

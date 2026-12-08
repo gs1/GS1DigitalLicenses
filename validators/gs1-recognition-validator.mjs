@@ -56,7 +56,7 @@ const GS1_KEYS = {
 const ISSUES_KEYS = check => ({
   KeyCredential: {check, sameLegacyParent: true},
   ProductDataCredential: {check},
-  GS1KeyDelegationCredential: {check: delegationOf(check)}
+  DelegationCredential: {check: delegationOf(check)}
 });
 const HIERARCHY = {
   // a prefix licence authorizes licences, not keys
@@ -72,7 +72,7 @@ const HIERARCHY = {
   },
   GS1CompanyPrefixLicenseCredential: ISSUES_KEYS(checkKeyWithinLicense),
   GS1IdentificationKeyLicenseCredential: ISSUES_KEYS(checkLicensedKey),
-  GS1KeyDelegationCredential: {
+  DelegationCredential: {
     ProductDataCredential: {check: checkKeyDelegated}
   }
 };

@@ -48,7 +48,7 @@ The tree shows the RE links (`issuer.recognizedIn`).
 Why the RE link skips some legacy parents:
 
 - **Data credentials and qualified keys:** the key credential's subject is the product, not the company. Also, RE verifiers reject a chain in which the same issuer appears twice, which happens for data → key → GCP.
-- **Delegation:** the company issues a `GS1KeyDelegationCredential`, a recognized entity credential that names the provider and the delegated keys (`gs1DigitalLink`). The key credential stays as it is. This follows question 4 of the EECC discussion paper of November 2026.
+- **Delegation:** the company issues a `DelegationCredential`, a recognized entity credential (type from the GS1 declaration context) that names the provider and the delegated keys (`gs1DigitalLink`). The key credential stays as it is. This follows question 4 of the EECC discussion paper of November 2026.
 
 ## Known gap: a Member Organisation's own keys
 
@@ -97,8 +97,18 @@ npm run test:recognition
 
 After changing the validator, run `npm run update-validator-digests` to refresh the `digestMultibase` values.
 
+## Signing
+
+The signed samples live at their credential `id`s in `../../samples/recognized-entities/`. Each is a compact JWS (ES256) whose payload is the JSON sample, signed with the key of the issuer's fake DID in `../../dids/`. After changing a sample, sign it again:
+
+```bash
+cd ../../tools
+node issue.mjs ../jsons/recognized-entities/*-sample.json
+```
+
+The tests fail if a JWT no longer matches its JSON sample or does not verify against the issuer's DID document.
+
 ## Open points
 
-- The samples are unsigned. Their `id`s point to `samples/recognized-entities/*.jwt`, which still need to be issued with the tools in `../../tools/`.
-- The context `https://www.w3.org/ns/credentials/recognized-entities/v1rc1` is not published yet. `GS1KeyDelegationCredential` and `gs1DigitalLink` are not defined in any context yet, so JSON-LD processing of these samples is untested.
-- `GS1KeyDelegationCredential` is a proposal, not a GS1 type.
+- JSON-LD: the RE context `https://www.w3.org/ns/credentials/recognized-entities/v1rc1` is not published yet, and some terms are defined nowhere. The samples therefore add the provisional context `https://gs1.github.io/GS1DigitalLicenses/contexts/gs1-provisional-v1.jsonld`, and processors must map the RE URL to the stand-in in `../../contexts/`. See [`../../contexts/README.md`](../../contexts/README.md) for each provisional term. With both, every sample canonicalizes in safe mode (`test/test-jsonld.mjs`). The provisional context resolves only once this branch is published to GitHub Pages.
+- `DelegationCredential` is defined in the GS1 declaration context, but this repository does not specify its meaning yet. The delegated keys are listed in `gs1DigitalLink`, a provisional property.

@@ -2,13 +2,14 @@
   "@context": [
     "https://www.w3.org/ns/credentials/v2",
     "https://www.w3.org/ns/credentials/recognized-entities/v1rc1",
-    "https://ref.gs1.org/gs1/vc/declaration-context"
+    "https://ref.gs1.org/gs1/vc/declaration-context",
+    "https://gs1.github.io/GS1DigitalLicenses/contexts/gs1-provisional-v1.jsonld"
   ],
   "id": "https://gs1.github.io/GS1DigitalLicenses/samples/recognized-entities/key-delegation-sample.jwt",
   "type": [
     "VerifiableCredential",
     "RecognizedEntityCredential",
-    "GS1KeyDelegationCredential"
+    "DelegationCredential"
   ],
   "issuer": {
     "id": "did:web:gs1.github.io:GS1DigitalLicenses:dids:fake_mc_did",
@@ -38,7 +39,7 @@
         "id": "https://gs1.github.io/GS1DigitalLicenses/validators/gs1-recognition-validator.mjs",
         "type": "CredentialValidator",
         "mediaType": "text/javascript",
-        "digestMultibase": "uEiACVxk38o4rD8kat7u1oJlFbHo0vOY4oFXUjMXDp9wJ_w"
+        "digestMultibase": "uEiAXaMoN7S-qmk0VUI1nu-YNsDqMgfL2-wg-gOIHv18KOg"
       }
     }
   },

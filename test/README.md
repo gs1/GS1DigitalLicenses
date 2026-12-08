@@ -59,7 +59,9 @@ npm run test:recognition
 This will:
 1. Validate each credential along its recognition chain (`issuer.recognizedIn`), running the declared credential validators (`../validators/gs1-recognition-validator.mjs`) as W3C Recognized Entities v1.0 describes (`recognition.mjs`)
 2. Validate the same credential along the legacy GS1 chain (`extendsCredential`, `keyAuthorization`) with [`@eecc/vc-verifier-rules`](https://www.npmjs.com/package/@eecc/vc-verifier-rules)
-3. Check that changed credentials (GTIN outside the licence, dropped validator, wrong digest, diverging links, issuer cycles, undelegated keys, ...) are rejected; delegation exists only in the recognition chain
+3. Check that each signed sample in `../samples/recognized-entities/` matches its JSON and verifies with the issuer's DID key (re-sign with `../tools/issue.mjs`)
+4. Check that each sample canonicalizes (RDFC-1.0) in JSON-LD safe mode, i.e. every term is defined (`test-jsonld.mjs`, offline: external contexts are cached in `./contexts/`, the provisional ones are in `../contexts/`)
+5. Check that changed credentials (GTIN outside the licence, dropped validator, wrong digest, diverging links, issuer cycles, undelegated keys, ...) are rejected; delegation exists only in the recognition chain
 
 After changing the validator, refresh the `digestMultibase` values in the samples:
 

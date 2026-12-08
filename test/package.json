@@ -7,7 +7,7 @@
     "test": "npm run test:templates && npm run test:recognition && npm run test:schema",
     "test:templates": "node test-templates.mjs",
     "test:schema": "node test-schema.mjs",
-    "test:recognition": "node --test test-recognition.mjs",
+    "test:recognition": "node --test test-recognition.mjs test-jsonld.mjs",
     "update-validator-digests": "node update-validator-digests.mjs"
   },
   "dependencies": {
@@ -16,6 +16,7 @@
     "mustache": "^4.2.0"
   },
   "devDependencies": {
-    "@eecc/vc-verifier-rules": "^2.10.0"
+    "@eecc/vc-verifier-rules": "^2.10.0",
+    "jsonld": "^9.0.0"
   }
 }
