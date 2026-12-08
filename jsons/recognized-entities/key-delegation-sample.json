@@ -1,0 +1,52 @@
+{
+  "@context": [
+    "https://www.w3.org/ns/credentials/v2",
+    "https://www.w3.org/ns/credentials/recognized-entities/v1rc1",
+    "https://ref.gs1.org/gs1/vc/declaration-context"
+  ],
+  "id": "https://gs1.github.io/GS1DigitalLicenses/samples/recognized-entities/key-delegation-sample.jwt",
+  "type": [
+    "VerifiableCredential",
+    "RecognizedEntityCredential",
+    "GS1KeyDelegationCredential"
+  ],
+  "issuer": {
+    "id": "did:web:gs1.github.io:GS1DigitalLicenses:dids:fake_mc_did",
+    "name": "Healthy Tots",
+    "type": "RecognizedIssuer",
+    "recognizedIn": {
+      "id": "https://gs1.github.io/GS1DigitalLicenses/samples/recognized-entities/gcp-sample.jwt",
+      "type": "RecognizedEntityCredential"
+    }
+  },
+  "name": "GS1 Key Delegation",
+  "description": "THIS GS1 CREDENTIAL IS FOR TESTING PURPOSES ONLY. The licensee of the GS1 Company Prefix recognizes a data provider to issue data credentials about the listed GS1 keys.",
+  "validFrom": "2024-01-25T12:30:00.000Z",
+  "credentialSubject": {
+    "id": "did:web:gs1.github.io:GS1DigitalLicenses:dids:fake_delegated_did",
+    "type": "RecognizedEntity",
+    "name": "Delegated Data Provider",
+    "gs1DigitalLink": [
+      "https://id.gs1.org/01/00810159550000"
+    ],
+    "recognizedTo": {
+      "type": "RecognizedAction",
+      "name": "Issue product data about the delegated GS1 keys",
+      "action": "issue",
+      "recognizedBy": "did:web:gs1.github.io:GS1DigitalLicenses:dids:fake_mc_did",
+      "credentialValidator": {
+        "id": "https://gs1.github.io/GS1DigitalLicenses/validators/gs1-recognition-validator.mjs",
+        "type": "CredentialValidator",
+        "mediaType": "text/javascript",
+        "digestMultibase": "uEiCXQRzPwnBwMN1sE3B2w6CqWDZx3UDCFKi1ee8zQiOy8Q"
+      }
+    }
+  },
+  "credentialStatus": {
+    "id": "https://gs1.github.io/GS1DigitalLicenses/status/mc_status_list.jwt#16655",
+    "type": "BitstringStatusListEntry",
+    "statusPurpose": "revocation",
+    "statusListIndex": "16655",
+    "statusListCredential": "https://gs1.github.io/GS1DigitalLicenses/status/mc_status_list.jwt"
+  }
+}

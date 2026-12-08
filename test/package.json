@@ -4,15 +4,18 @@
   "description": "Test suite for GS1 credential schemas and templates",
   "type": "module",
   "scripts": {
-    "test": "npm run test:templates && npm run test:schema",
+    "test": "npm run test:templates && npm run test:recognition && npm run test:schema",
     "test:templates": "node test-templates.mjs",
-    "test:schema": "node test-schema.mjs"
+    "test:schema": "node test-schema.mjs",
+    "test:recognition": "node --test test-recognition.mjs",
+    "update-validator-digests": "node update-validator-digests.mjs"
   },
   "dependencies": {
-    "mustache": "^4.2.0",
     "ajv": "^8.12.0",
-    "ajv-formats": "^2.1.1"
+    "ajv-formats": "^2.1.1",
+    "mustache": "^4.2.0"
   },
-  "devDependencies": {}
+  "devDependencies": {
+    "@eecc/vc-verifier-rules": "^2.10.0"
+  }
 }
-

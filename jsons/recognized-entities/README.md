@@ -1,0 +1,84 @@
+# Recognized Entities Samples (legacy-compatible)
+
+These samples extend the legacy samples in `../` for [W3C Recognized Entities v1.0](https://w3c.github.io/vc-recognized-entities/) (RE). Each credential carries two links:
+
+- **RE link:** `issuer.recognizedIn` points to the credential whose `credentialSubject.id` is this credential's issuer. A verifier follows it and runs the credential validators that each recognizer declares in `recognizedTo`.
+- **Legacy GS1 link:** `credentialSubject.extendsCredential` or `credentialSubject.keyAuthorization` points to the GS1 parent, as the GS1 rules library expects.
+
+The two links answer different questions. The legacy link says where a key comes from. The RE link says who recognizes the issuer. For licences and unqualified keys they name the same credential. For data credentials and qualified keys they differ.
+
+## Topology
+
+```
+GS1 Global Office (anchor)
+ └─ gs1-prefix-license-sample          prefix 08, GO → GS1 Utopia (MO)
+     ├─ gcp-sample                      GCP 081015955, MO → Healthy Tots (MC)
+     │   ├─ gtin-key-credential-sample          MC: GTIN 00810159550000
+     │   ├─ gtin-batch-key-credential-sample    MC: GTIN 00810159550000, batch L20240301A
+     │   ├─ product-data-credential-sample      MC: data about GTIN 00810159550000
+     │   └─ key-delegation-sample               MC → Delegated Data Provider: GTIN 00810159550000
+     │       └─ product-data-credential-delegated-sample   provider: data about GTIN 00810159550000
+     └─ gcp-mo-sample                   GCP 081015956, MO → MO (self-held)
+         └─ gtin-key-credential-mo-sample   MO: GTIN 00810159560115 (rejected by RE, see below)
+```
+
+The tree shows the RE links (`issuer.recognizedIn`).
+
+| Credential | RE link | Legacy link | Legacy verifier |
+|---|---|---|---|
+| prefix licence | none (anchor) | none (root) | passes |
+| GCP licence | prefix licence | `extendsCredential`: prefix licence | passes |
+| GTIN key | GCP licence | `extendsCredential`: GCP licence | passes |
+| batch key | GCP licence | `extendsCredential`: GTIN key | passes |
+| product data | GCP licence | `keyAuthorization`: GTIN key | passes |
+| self-held GCP (MO) | prefix licence | `extendsCredential`: prefix licence | passes |
+| MO's GTIN key | self-held GCP | `extendsCredential`: self-held GCP | passes (RE rejects it, see below) |
+| key delegation | GCP licence | none | not a legacy type |
+| delegated product data | key delegation | none | fails: no delegation in the legacy model |
+
+Why the RE link skips some legacy parents:
+
+- **Data credentials and qualified keys:** the key credential's subject is the product, not the company. Also, RE verifiers reject a chain in which the same issuer appears twice, which happens for data → key → GCP.
+- **Delegation:** the company issues a `GS1KeyDelegationCredential`, a recognized entity credential that names the provider and the delegated keys (`gs1DigitalLink`). The key credential stays as it is. This follows question 4 of the EECC discussion paper of November 2026.
+
+## Known gap: a Member Organisation's own keys
+
+A prefix licence authorizes GCPs and ID key licences, not keys (`licensing.html`, "GS1 License Credentials in a Nutshell"). A key always extends a GCP or ID key licence (`validating_keys.html`), and `vc-verifier-rules` enforces this too. An MO that wants keys of its own therefore licenses a GCP to itself (`gcp-mo-sample`).
+
+Following the RE rule, the key's `recognizedIn` points to the credential whose subject is its issuer: the self-held GCP licence. That licence is issued by the MO as well, so the recognition chain lists GS1 Utopia twice. W3C RE rejects such a chain as a cycle, so `gtin-key-credential-mo-sample` passes the legacy chain only. The validator deliberately has no shortcut (prefix licence → key). Resolving this needs GS1 or the RE specification, for example cycle detection by credential id instead of issuer id, or a self-held licence issued by GS1 Global Office.
+
+## Credential validator
+
+Every recognizer (prefix licence, GCP licence, key delegation) declares one recognized action `issue` with one credential validator: [`validators/gs1-recognition-validator.mjs`](../../validators/gs1-recognition-validator.mjs), pinned by `digestMultibase`. It checks each credential against the credential that recognizes its issuer:
+
+| Recognizer | May issue | Rule |
+|---|---|---|
+| prefix licence | GCP licence | the GCP extends the prefix |
+| GCP licence | key, product data | the GS1 key lies within the GCP, with a valid check digit |
+| GCP licence | key delegation | every delegated key lies within the GCP |
+| key delegation | product data | the GS1 key is a delegated key, or a qualified key below one |
+
+On top of that:
+
+- Every recognized action of the validated credential must declare the same JavaScript validator again. A licensee or delegate therefore cannot recognize others without the GS1 checks.
+- If an unqualified key or a licence has `extendsCredential`, it must name the recognizing credential.
+
+**Why one action:** a verifier runs all recognized actions of a recognizer on an intermediate credential. If the GCP licence declared separate actions with the key and product data JSON Schemas, the key schema would reject the key delegation credential in a delegation chain. So the validator covers every credential type a recognizer may meet. Structure is still checked through each credential's own `credentialSchema`.
+
+The validator uses only the options `chain`, `action` and `evaluationDateTime` defined by the specification, and plain ECMAScript, so it also runs in minimal sandboxes such as QuickJS.
+
+## Testing
+
+```bash
+cd ../../test
+npm install
+npm run test:recognition
+```
+
+After changing the validator, run `npm run update-validator-digests` to refresh the `digestMultibase` values.
+
+## Open points
+
+- The samples are unsigned. Their `id`s point to `samples/recognized-entities/*.jwt`, which still need to be issued with the tools in `../../tools/`.
+- The context `https://www.w3.org/ns/credentials/recognized-entities/v1rc1` is not published yet. `GS1KeyDelegationCredential` and `gs1DigitalLink` are not defined in any context yet, so JSON-LD processing of these samples is untested.
+- `GS1KeyDelegationCredential` is a proposal, not a GS1 type.

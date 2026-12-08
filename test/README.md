@@ -48,6 +48,25 @@ The test validates all credential types:
 - **Key credentials**: GLN, GTIN, GTIN Batch, GTIN Serial, GRAI, SSCC
 - **Data credentials**: Product Data, Organization Data, GRAI Data, SSCC Data
 
+### Recognition Chain Tests
+
+Run the recognized-entities samples (`../jsons/recognized-entities/`) through both chains:
+
+```bash
+npm run test:recognition
+```
+
+This will:
+1. Validate each credential along its recognition chain (`issuer.recognizedIn`), running the declared credential validators (`../validators/gs1-recognition-validator.mjs`) as W3C Recognized Entities v1.0 describes (`recognition.mjs`)
+2. Validate the same credential along the legacy GS1 chain (`extendsCredential`, `keyAuthorization`) with [`@eecc/vc-verifier-rules`](https://www.npmjs.com/package/@eecc/vc-verifier-rules)
+3. Check that changed credentials (GTIN outside the licence, dropped validator, wrong digest, diverging links, issuer cycles, undelegated keys, ...) are rejected; delegation exists only in the recognition chain
+
+After changing the validator, refresh the `digestMultibase` values in the samples:
+
+```bash
+npm run update-validator-digests
+```
+
 ## Computing Template Digests
 
 To compute cryptographic hashes (digestMultibase) for templates:
